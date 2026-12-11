@@ -1,6 +1,6 @@
 @page {
   size: A4 portrait;
-  margin: 11mm 12mm;
+  margin: 0 12mm;
 }
 
 body {
@@ -21,7 +21,9 @@ button {
   width: 100%;
   max-width: none;
   margin: 0;
-  padding: 0;
+  padding: 11mm 0;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
   border: 0;
   border-radius: 0;
   box-shadow: none;
