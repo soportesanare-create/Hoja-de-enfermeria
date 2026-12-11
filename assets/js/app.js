@@ -58,7 +58,7 @@ function syncFormValuesToClone(sourceRoot, cloneRoot) {
         if (opt.selected) opt.setAttribute("selected", "selected");
         else opt.removeAttribute("selected");
       });
-      dst.value = src.value;
+      dst.selectedIndex = src.selectedIndex;
     }
   });
 }
@@ -95,14 +95,7 @@ function cloneExportWrapper() {
   return clone;
 }
 
-function transformCloneForWord(root) {
-  if (!root) return;
-
-  root.querySelectorAll(".header-logo").forEach((img) => img.remove());
-  const planEgresoSection = root.querySelector("#plan-egreso-section");
-  if (planEgresoSection) planEgresoSection.classList.add("page-break-before-egreso");
-  root.querySelectorAll(".action-buttons, .btn, .icon-btn").forEach((el) => el.remove());
-
+function expandExportSections(root) {
   root.querySelectorAll(".scale-card-collapsible").forEach((card) => {
     card.classList.remove("is-collapsed");
     const body = card.querySelector(".scale-card-body");
@@ -119,8 +112,9 @@ function transformCloneForWord(root) {
     const hasNotes = !!(notesField && (notesField.value || notesField.textContent || "").trim());
     notesPanel.classList.toggle("is-hidden", !hasNotes);
   }
+}
 
-  // REEMPLAZAR INPUTS/SELECTS/TEXTAREAS POR DIVS DE TEXTO
+function replaceExportControls(root, format) {
   root.querySelectorAll("input, select, textarea").forEach((el) => {
     if (el.type === "hidden") {
       el.remove();
@@ -129,7 +123,7 @@ function transformCloneForWord(root) {
 
     let value = "";
     if (el instanceof HTMLSelectElement) {
-      value = el.options[el.selectedIndex]?.text || "";
+      value = format === "print" && !el.value ? "" : el.selectedOptions[0]?.text || "";
     } else if (el instanceof HTMLTextAreaElement) {
       value = el.value || el.textContent || "";
     } else if (el instanceof HTMLInputElement) {
@@ -144,19 +138,54 @@ function transformCloneForWord(root) {
     }
 
     const replacement = document.createElement("div");
-    replacement.className = "word-field-value";
+    replacement.className = `${format}-field-value`;
     replacement.textContent = (value || "").trim() || "—";
 
     if (el.closest("td")) {
-      replacement.classList.add("word-table-value");
+      replacement.classList.add(`${format}-table-value`);
     }
     if (el.tagName === "TEXTAREA") {
-      replacement.classList.add("word-textarea-value");
+      replacement.classList.add(`${format}-textarea-value`);
+      if (format === "print" && (value.length > 400 || value.split("\n").length > 6)) {
+        replacement.classList.add("print-flow-notes");
+      }
     }
     el.replaceWith(replacement);
   });
 
   root.querySelectorAll(".selected-preview").forEach((el) => { el.remove(); });
+}
+
+function makePrintCopy() {
+  const root = cloneExportWrapper();
+  if (!root) return null;
+  root.classList.add("nursing-print");
+  expandExportSections(root);
+
+  root.querySelectorAll(".downton-dropdown-multi").forEach((dropdown) => {
+    const options = dropdown.parentElement.querySelectorAll(".downton-hidden-inputs input:checked");
+    const value = document.createElement("div");
+    value.className = "print-field-value";
+    value.textContent = Array.from(options, (option) => option.closest("label").textContent.trim()).join(", ") || "—";
+    dropdown.replaceWith(value);
+  });
+  root.querySelectorAll("button, .tag, .help, .action-buttons, .downton-hidden-inputs, .scale-card-chevron, .downton-notes-toggle-wrap").forEach((el) => el.remove());
+  root.querySelector("#tabla-farmacoterapia")?.classList.add("print-medications");
+  replaceExportControls(root, "print");
+  root.removeAttribute("id");
+  root.querySelectorAll("[id]").forEach((el) => el.removeAttribute("id"));
+  return root;
+}
+
+function transformCloneForWord(root) {
+  if (!root) return;
+
+  root.querySelectorAll(".header-logo").forEach((img) => img.remove());
+  const planEgresoSection = root.querySelector("#plan-egreso-section");
+  if (planEgresoSection) planEgresoSection.classList.add("page-break-before-egreso");
+  root.querySelectorAll(".action-buttons, .btn, .icon-btn").forEach((el) => el.remove());
+  expandExportSections(root);
+  replaceExportControls(root, "word");
 
   root.querySelectorAll(".dd-multi-menu, .downton-hidden-inputs").forEach((el) => el.remove());
   root.querySelectorAll(".dd-multi-btn").forEach((btn) => {
@@ -959,226 +988,23 @@ document.addEventListener("DOMContentLoaded", () => {
   const btnPdf = document.getElementById("btn-download-pdf");
   const btnWord = document.getElementById("btn-download-word");
 
-  const collectExportMutations = () => {
-    const mutations = [];
-    const hideEl = (el) => {
-      if (!el || el.classList.contains("export-hide")) return;
-      el.classList.add("export-hide");
-      mutations.push(() => el.classList.remove("export-hide"));
-    };
-
-    document.querySelectorAll(".checkbox-group .checkbox-item").forEach((label) => {
-      const input = label.querySelector('input[type="checkbox"], input[type="radio"]');
-      if (input && !input.checked) hideEl(label);
-    });
-
-    document.querySelectorAll("#plan-egreso-section .field").forEach((field) => {
-      const control = field.querySelector("textarea, input, select");
-      if (!control) return;
-      if (!String(control.value || "").trim()) hideEl(field);
-    });
-
-    document.querySelectorAll("#btn-add-sv, #btn-add-ft, .action-buttons").forEach(hideEl);
-
-    return () => {
-      mutations.reverse().forEach((undo) => undo());
-    };
+  let printCopy = null;
+  const discardPrintCopy = () => {
+    printCopy?.remove();
+    printCopy = null;
   };
 
-  const buildPdfLayout = () => {
-    document.body.classList.add("is-exporting-pdf");
-    const undoSelectionFilter = collectExportMutations();
+  window.addEventListener("beforeprint", () => {
+    discardPrintCopy();
+    printCopy = makePrintCopy();
+    if (printCopy) document.body.appendChild(printCopy);
+  });
+  window.addEventListener("afterprint", discardPrintCopy);
 
-  const ftTable = document.getElementById("tabla-farmacoterapia");
-    let restoreFarmaco = () => {};
-
-    if (ftTable) {
-      const ftWrapper = ftTable.closest(".table-wrapper");
-      const ftSection = ftTable.closest("section");
-      if (ftWrapper && ftSection) {
-        ftWrapper.classList.add("hide-for-pdf");
-
-        const existing = document.getElementById("ft-pdf-cards");
-        if (existing) existing.remove();
-
-        const cards = document.createElement("div");
-        cards.id = "ft-pdf-cards";
-        cards.className = "pdf-cards";
-
-        const rows = Array.from(ftTable.querySelectorAll("tbody tr"));
-        if (rows.length === 0) {
-          const empty = document.createElement("div");
-          empty.className = "pdf-card";
-          empty.innerHTML = `
-            <div class="pdf-card-title">Farmacoterapia</div>
-            <div class="pdf-kv">
-              <div class="pdf-k">Medicamentos</div><div class="pdf-v">—</div>
-            </div>
-          `;
-          cards.appendChild(empty);
-        } else {
-          rows.forEach((tr, idx) => {
-            const tds = tr.querySelectorAll("td");
-            const getInputVal = (cellIndex) => {
-              const cell = tds[cellIndex];
-              const el = cell ? cell.querySelector("input, select, textarea") : null;
-              if (!el) return "—";
-              if (el.tagName === "SELECT") return (el.selectedOptions?.[0]?.textContent || "").trim() || "—";
-              return (el.value || "").trim() || "—";
-            };
-
-            const catCell = tds[6];
-            const catSelect = catCell ? catCell.querySelector("select") : null;
-            const cateter = catSelect ? ((catSelect.selectedOptions?.[0]?.textContent || "").trim() || "—") : "—";
-
-            const card = document.createElement("div");
-            card.className = "pdf-card";
-            card.innerHTML = `
-              <div class="pdf-card-title">Medicamento ${idx + 1}</div>
-              <div class="pdf-kv">
-                <div class="pdf-k">Hora</div><div class="pdf-v">${getInputVal(0)}</div>
-                <div class="pdf-k">Medicamento</div><div class="pdf-v">${getInputVal(1)}</div>
-                <div class="pdf-k">Dosis</div><div class="pdf-v">${getInputVal(2)}</div>
-                <div class="pdf-k">Dilución</div><div class="pdf-v">${getInputVal(3)}</div>
-                <div class="pdf-k">Tiempo de infusión</div><div class="pdf-v">${getInputVal(4)}</div>
-                <div class="pdf-k">Vía</div><div class="pdf-v">${getInputVal(5)}</div>
-                <div class="pdf-k">Tipo de catéter</div><div class="pdf-v">${cateter}</div>
-              </div>
-            `;
-            cards.appendChild(card);
-          });
-        }
-
-        ftSection.insertBefore(cards, ftWrapper);
-        restoreFarmaco = () => {
-          document.getElementById("ft-pdf-cards")?.remove();
-          ftWrapper.classList.remove("hide-for-pdf");
-        };
-      }
-    }
-
-    const downtonCard = document.getElementById("downton-card");
-    let restoreDownton = () => {};
-    if (downtonCard) {
-      const downtonBody = downtonCard.querySelector(".scale-card-body");
-      if (downtonBody) {
-        downtonBody.classList.add("hide-for-pdf");
-        const existing = document.getElementById("downton-pdf-summary");
-        if (existing) existing.remove();
-
-        const summary = document.createElement("div");
-        summary.id = "downton-pdf-summary";
-        summary.className = "pdf-cards";
-
-        const totalScore = document.getElementById("downton-total")?.value || "0";
-        const notas = (document.getElementById("downton-notas")?.value || "").trim();
-        
-        const getGroupSelections = (groupKey) => {
-          const host = document.querySelector(`.downton-dropdown-multi[data-group='${groupKey}']`);
-          return host ? (host.querySelector(".dd-multi-btn")?.textContent || "Ninguno (0)") : "—";
-        };
-
-        const card = document.createElement("div");
-        card.className = "pdf-card";
-        card.innerHTML = `
-          <div class="pdf-card-title">Resumen: Riesgo de caídas (J.H. Downton)</div>
-          <div class="pdf-kv">
-            <div class="pdf-k">Puntaje total</div><div class="pdf-v" style="font-weight:bold;">${totalScore}</div>
-            <div class="pdf-k">Caídas previas</div><div class="pdf-v">${getSelectText(document.getElementById("downton-caidas-select"))}</div>
-            <div class="pdf-k">Medicamentos</div><div class="pdf-v">${getGroupSelections("meds")}</div>
-            <div class="pdf-k">Déficits sensoriales</div><div class="pdf-v">${getGroupSelections("sens")}</div>
-            <div class="pdf-k">Estado mental</div><div class="pdf-v">${getSelectText(document.getElementById("downton-mental-select"))}</div>
-            <div class="pdf-k">Deambulación</div><div class="pdf-v">${getSelectText(document.getElementById("downton-marcha-select"))}</div>
-            <div class="pdf-k">Notas</div><div class="pdf-v">${notas || "—"}</div>
-          </div>
-        `;
-        summary.appendChild(card);
-        downtonCard.appendChild(summary);
-
-        restoreDownton = () => {
-          document.getElementById("downton-pdf-summary")?.remove();
-          downtonBody.classList.remove("hide-for-pdf");
-        };
-      }
-    }
-
-    return () => {
-      restoreFarmaco();
-      restoreDownton();
-      undoSelectionFilter();
-      document.body.classList.remove("is-exporting-pdf");
-    };
-  };
-
-  const collectCollapsibleState = () => {
-    const collapsibles = Array.from(document.querySelectorAll(".scale-card-collapsible"));
-    const wasCollapsed = collapsibles.map((card) => card.classList.contains("is-collapsed"));
-
-    collapsibles.forEach((card) => {
-      card.classList.remove("is-collapsed");
-      const header = card.querySelector(".scale-card-header");
-      const body = card.querySelector(".scale-card-body");
-      if (header) header.setAttribute("aria-expanded", "true");
-      if (body) body.style.maxHeight = body.scrollHeight + "px";
-    });
-
-    return () => {
-      collapsibles.forEach((card, idx) => {
-        const header = card.querySelector(".scale-card-header");
-        const body = card.querySelector(".scale-card-body");
-        const expanded = !wasCollapsed[idx];
-        card.classList.toggle("is-collapsed", !expanded);
-        if (header) header.setAttribute("aria-expanded", String(expanded));
-        if (body) body.style.maxHeight = expanded ? (body.scrollHeight + "px") : "0px";
-      });
-    };
-  };
-
-  if (btnPdf) {
-    btnPdf.addEventListener("click", () => {
-      saveActiveSheet();
-      const wrapper = document.getElementById("hoja-enfermeria");
-      if (!wrapper || !window.jspdf) return;
-
-      const restoreCollapsibles = collectCollapsibleState();
-      const restorePdfLayout = buildPdfLayout();
-      const { jsPDF } = window.jspdf;
-
-      html2canvas(wrapper, { scale: 2, useCORS: true }).then((canvas) => {
-        const imgData = canvas.toDataURL("image/png");
-        const pdf = new jsPDF("p", "mm", "a4");
-        const pageWidth = pdf.internal.pageSize.getWidth();
-        const pageHeight = pdf.internal.pageSize.getHeight();
-
-        let imgWidth = pageWidth;
-        let imgHeight = (canvas.height * imgWidth) / canvas.width;
-
-        if (imgHeight > pageHeight) {
-          const ratio = pageHeight / imgHeight;
-          imgWidth *= ratio;
-          imgHeight *= ratio;
-        }
-
-        const x = (pageWidth - imgWidth) / 2;
-        pdf.addImage(imgData, "PNG", x, 0, imgWidth, imgHeight);
-
-        let nombre = document.getElementById("nombre")?.value || "paciente";
-        let expediente = document.getElementById("expediente")?.value || "expediente";
-        let fecha = document.getElementById("fecha")?.value || new Date().toISOString().split("T")[0];
-
-        nombre = sanitizeForFileName(nombre) || "paciente";
-        expediente = sanitizeForFileName(expediente) || "expediente";
-        fecha = fecha.replace(/[^0-9\-]/g, "_");
-
-        pdf.save(`sanare_${nombre}_${expediente}_${fecha}.pdf`);
-      }).catch((err) => {
-        console.error("Error al generar PDF:", err);
-      }).finally(() => {
-        restoreCollapsibles();
-        restorePdfLayout();
-      });
-    });
-  }
+  btnPdf?.addEventListener("click", () => {
+    saveActiveSheet();
+    window.print();
+  });
 
   if (btnWord) {
     btnWord.addEventListener("click", () => {

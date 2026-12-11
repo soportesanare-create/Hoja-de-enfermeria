@@ -1,0 +1,161 @@
+@page {
+  size: A4 portrait;
+  margin: 11mm 12mm;
+}
+
+body {
+  background: #fff;
+  color: #111;
+}
+
+body:has(> .nursing-print) > :not(.nursing-print),
+.multi-sheet-shell,
+.action-buttons,
+.icon-btn,
+button {
+  display: none !important;
+}
+
+.nursing-print {
+  display: block;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: #fff;
+  color: #111;
+  font-size: 10pt;
+  line-height: 1.3;
+}
+
+.nursing-print, .nursing-print * {
+  font-family: Arial, sans-serif;
+}
+
+.nursing-print .header {
+  display: grid;
+  grid-template-columns: 50mm 1fr;
+  align-items: center;
+  column-gap: 5mm;
+  text-align: left;
+  padding: 0 0 2mm;
+  margin: 0 0 3mm;
+  break-inside: avoid;
+}
+
+.nursing-print .header-logo { grid-row: span 3; width: 50mm; height: auto; margin: 0; }
+.nursing-print .header-title { font-size: 15pt; font-weight: 700; letter-spacing: .035em; color: #111; }
+.nursing-print .header-subtitle { font-size: 9pt; letter-spacing: .03em; text-transform: none; color: #333; }
+
+.nursing-print .section {
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0 0 3mm;
+}
+
+.nursing-print .section-title {
+  font-size: 11pt;
+  color: #222;
+  letter-spacing: .04em;
+  border-bottom: 1px solid #a0a0a0;
+  margin: 0 0 1.5mm;
+  padding-bottom: .7mm;
+  break-after: avoid;
+}
+
+.nursing-print :is(.section-grid-2, .section-grid-2-tall) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1mm 3mm;
+}
+
+.nursing-print :is(.section-grid-2, .section-grid-2-tall, .downton-grid):has(.print-flow-notes) {
+  display: block;
+}
+
+.nursing-print .field {
+  display: block;
+  min-width: 0;
+  margin-bottom: 1mm;
+  font-size: 10pt;
+}
+
+.nursing-print .field > label {
+  display: block;
+  color: #222;
+  font-size: 9pt;
+  font-weight: 700;
+  break-after: avoid;
+}
+
+.print-field-value {
+  min-height: 1.1em;
+  padding: .7mm 1.2mm;
+  border: 1px solid #bbb;
+  border-radius: 1mm;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.print-textarea-value {
+  min-height: 5mm;
+  orphans: 2;
+  widows: 2;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.nursing-print .table-wrapper {
+  width: 100%;
+  overflow: visible;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.nursing-print table {
+  table-layout: fixed;
+  border-collapse: collapse;
+  min-width: 0;
+  width: 100%;
+  font-size: 9pt;
+}
+
+.nursing-print thead { display: table-header-group; }
+.nursing-print tr { break-inside: avoid; }
+.nursing-print :is(th, td) {
+  padding: 1mm;
+  border: 1px solid #aaa;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+
+.nursing-print .print-medications th:first-child { width: 9%; }
+.nursing-print .print-medications th:nth-child(2) { width: 24%; }
+.print-table-value { border: 0; border-radius: 0; padding: 0; }
+
+.nursing-print .scale-card {
+  padding: 2mm;
+  margin-top: 2mm;
+  border-radius: 1mm;
+}
+.nursing-print .scale-card-header { display: block; break-after: avoid; }
+.nursing-print .scale-card-title { margin-bottom: 1mm; font-size: 10pt; }
+.nursing-print .downton-grid {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.5mm;
+}
+.nursing-print .downton-col { min-width: 0; }
+.nursing-print .downton-col-summary { grid-column: 1 / -1; }
+.nursing-print .downton-group-title { min-height: 0; font-size: 8.5pt; letter-spacing: normal; margin-bottom: .7mm; }
+.nursing-print .downton-select-wrap { margin: 0; }
+.nursing-print .downton-total { padding: 1mm; margin: 0 0 1mm; }
+.nursing-print .downton-summary-top { display: block; }
+.nursing-print .checkbox-group .checkbox-item { break-inside: avoid; }
+.nursing-print .footer-note { color: #444; font-size: 8pt; }
